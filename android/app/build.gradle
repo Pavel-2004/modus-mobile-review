@@ -1,0 +1,173 @@
+apply plugin: "com.android.application"
+apply plugin: "org.jetbrains.kotlin.android"
+apply plugin: "com.facebook.react"
+
+def projectRoot = rootDir.getAbsoluteFile().getParentFile().getAbsolutePath()
+
+// Node for Gradle: CLI builds don't load nvm/fnm. Prefer NODE_BINARY, then nvm path (44486c3d), else PATH "node".
+def nodeCommand = System.getenv("NODE_BINARY")
+if (nodeCommand == null || nodeCommand.trim().isEmpty()) {
+    def nvmNode = System.getenv("HOME") + "/.nvm/versions/node/v22.11.0/bin/node"
+    nodeCommand = new File(nvmNode).exists() ? nvmNode : "node"
+}
+
+/**
+ * This is the configuration block to customize your React Native Android app.
+ * By default you don't need to apply any configuration, just uncomment the lines you need.
+ */
+react {
+    entryFile = file([nodeCommand, "-e", "require('expo/scripts/resolveAppEntry')", projectRoot, "android", "absolute"].execute(null, rootDir).text.trim())
+    reactNativeDir = new File([nodeCommand, "--print", "require.resolve('react-native/package.json')"].execute(null, rootDir).text.trim()).getParentFile().getAbsoluteFile()
+    hermesCommand = new File([nodeCommand, "--print", "require.resolve('react-native/package.json')"].execute(null, rootDir).text.trim()).getParentFile().getAbsolutePath() + "/sdks/hermesc/%OS-BIN%/hermesc"
+    codegenDir = new File([nodeCommand, "--print", "require.resolve('@react-native/codegen/package.json', { paths: [require.resolve('react-native/package.json')] })"].execute(null, rootDir).text.trim()).getParentFile().getAbsoluteFile()
+
+    enableBundleCompression = (findProperty('android.enableBundleCompression') ?: false).toBoolean()
+    // Use Expo CLI to bundle the app, this ensures the Metro config
+    // works correctly with Expo projects.
+    cliFile = new File([nodeCommand, "--print", "require.resolve('@expo/cli', { paths: [require.resolve('expo/package.json')] })"].execute(null, rootDir).text.trim())
+    bundleCommand = "export:embed"
+
+    /* Autolinking */
+    autolinkLibrariesWithApp()
+}
+
+/**
+ * Set this to true in release builds to optimize the app using [R8](https://developer.android.com/topic/performance/app-optimization/enable-app-optimization).
+ */
+def enableMinifyInReleaseBuilds = (findProperty('android.enableMinifyInReleaseBuilds') ?: false).toBoolean()
+
+def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
+
+// Play signing: android/keystore.properties (gitignored). Never commit passwords in build.gradle.
+def keystorePropertiesFile = rootProject.file("keystore.properties")
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withReader("UTF-8") { keystoreProperties.load(it) }
+}
+def ksStorePassword = (keystoreProperties.getProperty("storePassword") ?: "").trim()
+def ksKeyAlias = (keystoreProperties.getProperty("keyAlias") ?: "modus-release").trim()
+def ksKeyPassword = (keystoreProperties.getProperty("keyPassword") ?: "").trim()
+def ksKeyPasswordFinal = ksKeyPassword.length() > 0 ? ksKeyPassword : ksStorePassword
+def ksRel = keystoreProperties.getProperty("storeFile")
+def ksFile = ksRel != null ? rootProject.file(ksRel.trim()) : null
+def hasPlayKeystore = ksFile != null && ksFile.exists()
+
+// Never silently ship a Play bundle signed with the debug key (SHA1 5E:8F:16:06... — wrong for Console).
+def isBundleReleaseTask = gradle.startParameter.taskNames.any {
+    def t = it.toLowerCase()
+    t.contains('bundlerelease') || t.endsWith(':bundlerelease')
+}
+if (isBundleReleaseTask && !hasPlayKeystore) {
+    throw new GradleException(
+        "bundleRelease aborted: Play signing is not configured.\n" +
+        "  • android/keystore.properties must set storeFile=app/release.keystore and storePassword.\n" +
+        "  • android/app/release.keystore must be your Play upload keystore (cert SHA1 must match Play Console).\n" +
+        "  • Without this, the AAB is signed with the DEBUG key — Google rejects it as wrong certificate.\n" +
+        "  See android/keystore.properties.example"
+    )
+}
+
+android {
+    ndkVersion rootProject.ext.ndkVersion
+
+    buildToolsVersion rootProject.ext.buildToolsVersion
+    compileSdk rootProject.ext.compileSdkVersion
+
+    namespace 'com.pavelhalko.motus'
+    defaultConfig {
+        applicationId 'com.pavelhalko.motus'
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 145
+        versionName "1.21"
+
+        buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
+
+        ndk {
+            abiFilters "arm64-v8a"
+        }
+    }
+    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+        release {
+            if (hasPlayKeystore) {
+                storeFile ksFile
+                storePassword ksStorePassword
+                keyAlias ksKeyAlias
+                keyPassword ksKeyPasswordFinal
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
+        release {
+            if (hasPlayKeystore) {
+                signingConfig signingConfigs.release
+            } else {
+                println("⚠️  Release signing: missing android/keystore.properties or storeFile — using DEBUG (not for Play Store). See android/keystore.properties.example")
+                signingConfig signingConfigs.debug
+            }
+            def enableShrinkResources = findProperty('android.enableShrinkResourcesInReleaseBuilds') ?: 'false'
+            shrinkResources enableShrinkResources.toBoolean()
+            minifyEnabled enableMinifyInReleaseBuilds
+            proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
+            def enablePngCrunchInRelease = findProperty('android.enablePngCrunchInReleaseBuilds') ?: 'true'
+            crunchPngs enablePngCrunchInRelease.toBoolean()
+        }
+    }
+    packagingOptions {
+        jniLibs {
+            def enableLegacyPackaging = findProperty('expo.useLegacyPackaging') ?: 'false'
+            useLegacyPackaging enableLegacyPackaging.toBoolean()
+        }
+    }
+    androidResources {
+        ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~'
+    }
+}
+
+// Apply static values from `gradle.properties` to the `android.packagingOptions`
+["pickFirsts", "excludes", "merges", "doNotStrip"].each { prop ->
+    def options = (findProperty("android.packagingOptions.$prop") ?: "").split(",");
+    for (i in 0..<options.size()) options[i] = options[i].trim();
+    options -= ""
+
+    if (options.length > 0) {
+        println "android.packagingOptions.$prop += $options ($options.length)"
+        options.each {
+            android.packagingOptions[prop] += it
+        }
+    }
+}
+
+dependencies {
+    implementation("com.facebook.react:react-android")
+
+    def isGifEnabled = (findProperty('expo.gif.enabled') ?: "") == "true";
+    def isWebpEnabled = (findProperty('expo.webp.enabled') ?: "") == "true";
+    def isWebpAnimatedEnabled = (findProperty('expo.webp.animated') ?: "") == "true";
+
+    if (isGifEnabled) {
+        implementation("com.facebook.fresco:animated-gif:${expoLibs.versions.fresco.get()}")
+    }
+
+    if (isWebpEnabled) {
+        implementation("com.facebook.fresco:webpsupport:${expoLibs.versions.fresco.get()}")
+        if (isWebpAnimatedEnabled) {
+            implementation("com.facebook.fresco:animated-webp:${expoLibs.versions.fresco.get()}")
+        }
+    }
+
+    if (hermesEnabled.toBoolean()) {
+        implementation("com.facebook.react:hermes-android")
+    } else {
+        implementation jscFlavor
+    }
+}

@@ -1,0 +1,88 @@
+{
+  "expo": {
+    "name": "modus",
+    "slug": "motus",
+    "version": "1.21",
+    "sdkVersion": "54.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/small-logo.png",
+    "scheme": "modus",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "runtimeVersion": "1.17",
+    "updates": {
+      "enabled": true,
+      "url": "https://u.expo.dev/ca87b575-57a7-4ce4-a43b-6257d8d9c920"
+    },
+    "ios": {
+      "bundleIdentifier": "com.fermionaigroup.modus-mobile",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "This app needs access to the camera to take photos of your notes during meetings.",
+        "NSMicrophoneUsageDescription": "This app needs access to the microphone to record and transcribe your speech.",
+        "NSSpeechRecognitionUsageDescription": "This app uses speech recognition to transcribe your voice to text.",
+        "NSPhotoLibraryUsageDescription": "This app may access your photo library to allow you to select images for your profile or other features.",
+        "ITSAppUsesNonExemptEncryption": false,
+        "UIViewControllerBasedStatusBarAppearance": false,
+        "UIBackgroundModes": [
+          "audio"
+        ]
+      },
+      "icon": "./assets/images/small-logo.png",
+      "buildNumber": "44"
+    },
+    "android": {
+      "package": "com.pavelhalko.motus",
+      "versionCode": 145,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/small-logo.png",
+        "backgroundColor": "#ffffff"
+      },
+      "edgeToEdgeEnabled": true,
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.INTERNET",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.WAKE_LOCK"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static",
+      "favicon": "./assets/images/small-logo.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/small-logo.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#0A0A0A"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "The app needs access to your photos to add images to meeting notes.",
+          "microphonePermission": false
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "ca87b575-57a7-4ce4-a43b-6257d8d9c920"
+      }
+    },
+    "cli": {
+      "appVersionSource": "local"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+diff --git a/build/src/run/ios/XcodeBuild.js b/build/src/run/ios/XcodeBuild.js
+--- a/build/src/run/ios/XcodeBuild.js
++++ b/build/src/run/ios/XcodeBuild.js
+@@ -81,6 +81,7 @@
+ }
+ const _configureCodeSigning = require("./codeSigning/configureCodeSigning");
+ const _simulatorCodeSigning = require("./codeSigning/simulatorCodeSigning");
++const _xcodeCodeSigning = require("./codeSigning/xcodeCodeSigning");
+ const _log = /*#__PURE__*/ _interop_require_wildcard(require("../../log"));
+ const _dir = require("../../utils/dir");
+ const _env = require("../../utils/env");
+@@ -232,7 +233,12 @@
+         `id=${props.device.udid}`
+     ];
+     if (!props.isSimulator || (0, _simulatorCodeSigning.simulatorBuildRequiresCodeSigning)(props.projectRoot)) {
+-        const developmentTeamId = await (0, _configureCodeSigning.ensureDeviceIsCodeSignedForDeploymentAsync)(props.projectRoot);
++        let developmentTeamId = await (0, _configureCodeSigning.ensureDeviceIsCodeSignedForDeploymentAsync)(props.projectRoot);
++        if (!developmentTeamId && !props.isSimulator) {
++            const signingInfo = (0, _xcodeCodeSigning.getCodeSigningInfoForPbxproj)(props.projectRoot);
++            const firstTeam = Object.values(signingInfo)[0]?.developmentTeams?.[0];
++            if (firstTeam) developmentTeamId = firstTeam;
++        }
+         if (developmentTeamId) {
+             args.push(`DEVELOPMENT_TEAM=${developmentTeamId}`, '-allowProvisioningUpdates', '-allowProvisioningDeviceRegistration');
+         }
